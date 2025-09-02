@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>ระบบห้องสมุด - ยืม/คืน</title>
+
+<!-- SweetAlert2 -->
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+<!-- html5-qrcode for scanning -->
+<script src="https://unpkg.com/html5-qrcode@2.3.7/minified/html5-qrcode.min.js"></script>
+
+<style>
+  :root{
+    --green:#2e8b57;
+    --purple:#6a5acd;
+    --blue:#0077b6;
+    --bg:#f7fbfc;
+    --card:#fff;
+    --muted:#666;
+  }
+  body{font-family:system-ui, -apple-system, "Segoe UI", Roboto; margin:0; background:linear-gradient(180deg,var(--bg),#fff 60%); color:#111;}
+  header{background:linear-gradient(90deg,var(--green),var(--purple),var(--blue)); color:#fff; padding:18px 16px;}
+  header h1{margin:0; font-size:20px;}
+  .container{max-width:980px; margin:18px auto; padding:12px;}
+  .card{background:var(--card); border-radius:12px; padding:14px; box-shadow:0 6px 18px rgba(0,0,0,0.08); margin-bottom:14px;}
+  label{display:block; font-size:13px; margin-top:8px; color:var(--muted);}
+  input[type="text"], select, input[type="number"], input[type="datetime-local"]{
+    width:100%; padding:8px; margin-top:6px; border-radius:8px; border:1px solid #e0e0e0; box-sizing:border-box;
+  }
+  .row{display:flex; gap:12px;}
+  .col{flex:1;}
+  button{background:var(--blue); color:#fff; border:none; padding:10px 12px; border-radius:10px; cursor:pointer;}
+  .small{font-size:13px; padding:8px 10px; border-radius:8px;}
+  .muted{color:var(--muted); font-size:13px;}
+  .inline{display:inline-block;}
+  #reader{width:100%; min-height:200px;}
+  .flex-between{display:flex; justify-content:space-between; align-items:center;}
+  footer{font-size:12px; color:var(--muted); text-align:center; margin:12px 0;}
+</style>
+</head>
+<body>
+<header>
+  <div class="container">
+    <h1>ระบบห้องสมุด (ยืม-คืน) — สำหรับ ป.1-ป.6</h1>
+  </div>
+</header>
+
+<div class="container">
+
+  <!-- ยืม / คืน -->
+  <div class="card" id="card-borrow">
+    <div class="flex-between">
+      <h2>ฟังก์ชัน ยืม / คืน</h2>
+      <div class="muted">สแกน QR เพื่อเติมข้อมูลอัตโนมัติ</div>
+    </div>
+
+    <div style="margin-top:10px;">
+      <div style="margin-bottom:8px;">
+        <button class="small" onclick="openScanner()">เปิดกล้องสแกน QR</button>
+        <button class="small" onclick="stopScanner()">ปิดกล้อง</button>
+      </div>
+
+      <div id="reader" style="display:none;"></div>
+
+      <label>เลขประจำตัวนักเรียน (0001-9999)</label>
+      <input id="stuId" type="text" maxlength="4" placeholder="เช่น 0001">
+
+      <label>ชื่อนักเรียน</label>
+      <input id="stuName" type="text" placeholder="ชื่อ-นามสกุล">
+
+      <label>ชื่อหนังสือ</label>
+      <input id="bookTitle" type="text" placeholder="">
+
+      <div class="row">
+        <div class="col">
+          <label>ผู้แต่ง</label>
+          <input id="author" type="text">
+        </div>
+        <div class="col">
+          <label>หมวดหมู่ดิวอี้</label>
+          <input id="dewey" type="text" placeholder="เช่น 220, 823.9">
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="col">
+          <label>สำนักพิมพ์</label>
+          <input id="publisher" type="text">
+        </div>
+        <div class="col">
+          <label>ปีที่พิมพ์</label>
+          <input id="year" type="text" placeholder="2020">
+        </div>
+      </div>
+
+      <label>รหัสหนังสือ</label>
+      <input id="bookCode" type="text" placeholder="รหัสที่อยู่ในคอลัมน์ G">
+
+      <label>ประเภทการทำรายการ</label>
+      <select id="actionType">
+        <option value="ยืม">ยืม</option>
+        <option value="คืน">คืน</option>
+      </select>
+
+      <div style="margin-top:12px;">
+        <button onclick="submitBorrow()" >บันทึก (ยืม/คืน)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- เพิ่มหนังสือ -->
+  <div class="card" id="card-addbook">
+    <h2>เพิ่มหนังสือ (เชื่อม Google Sheet: รายชื่อหนังสือ)</h2>
+
+    <label>ชื่อหนังสือ</label>
+    <input id="new_title" type="text">
+
+    <label>ผู้แต่ง</label>
+    <input id="new_author" type="text">
+
+    <label>หมวดหมู่ดิวอี้</label>
+    <input id="new_dewey" type="text">
+
+    <div class="row">
+      <div class="col">
+        <label>สำนักพิมพ์</label>
+        <input id="new_publisher" type="text">
+      </div>
+      <div class="col">
+        <label>ปีที่พิมพ์</label>
+        <input id="new_year" type="text">
+      </div>
+    </div>
+
+    <div style="margin-top:10px;">
+      <button onclick="submitNewBook()">เพิ่มหนังสือ</button>
+    </div>
+  </div>
+
+  <!-- เข้า-ออก -->
+  <div class="card" id="card-entry">
+    <h2>สถิติ เข้า - ออก ห้องสมุด</h2>
+
+    <label>เลขประจำตัวนักเรียน</label>
+    <input id="ent_stuId" type="text">
+
+    <label>ชื่อนักเรียน</label>
+    <input id="ent_stuName" type="text">
+
+    <label>ประเภท</label>
+    <select id="ent_type">
+      <option value="เข้า">เข้า</option>
+      <option value="ออก">ออก</option>
+    </select>
+
+    <div style="margin-top:10px;">
+      <button onclick="submitEntry()">บันทึก เข้า/ออก</button>
+    </div>
+  </div>
+
+  <!-- ผู้ช่วย -->
+  <div class="card" id="card-helper">
+    <h2>บันทึกหน้าที่ ผู้ช่วยบรรณารักษ์</h2>
+    <label>ชื่อผู้ช่วย</label>
+    <input id="helper_name" type="text">
+
+    <label>งานที่ทำ (เลือกหนึ่ง)</label>
+    <select id="helper_task">
+      <option value="กวาดพื้น">กวาดพื้น</option>
+      <option value="ถูพื้น">ถูพื้น</option>
+      <option value="จัดเก็บหนังสือ">จัดเก็บหนังสือ</option>
+      <option value="เช็ดโต๊ะ">เช็ดโต๊ะ</option>
+      <option value="บริการการยืม คืนหนังสือ">บริการการยืม คืนหนังสือ</option>
+      <option value="เช็ดชั้นหนังสือ">เช็ดชั้นหนังสือ</option>
+    </select>
+
+    <div style="margin-top:10px;">
+      <button onclick="submitHelper()">บันทึก ผู้ช่วย</button>
+    </div>
+  </div>
+
+  <footer>ระบบนี้เชื่อม Google Sheets ตามที่กำหนด (ชีต: ยืม-คืน, รายชื่อหนังสือ, เข้า-ออก, ผู้ช่วย)</footer>
+</div>
+
+<script>
+/* ====== ตั้งค่า APP SCRIPT URL (แก้เป็นของคุณถ้าต่าง) ====== */
+const APP_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwZzODVABJ4H5e6IcMkljn_djImg3hP6gVF9fNBknM2pFdX9a9w3ZsXezaFp6pFJvr3HA/exec';
+
+/* ====== ฟังก์ชัน JSONP (สร้าง callback แบบสุ่ม) ====== */
+function jsonpRequest(paramsObj){
+  return new Promise((resolve, reject) => {
+    const cbName = 'cb_' + Math.random().toString(36).substring(2,9);
+    window[cbName] = function(response){
+      cleanup();
+      resolve(response);
+    };
+    function cleanup(){
+      delete window[cbName];
+      if(script) script.remove();
+      clearTimeout(timer);
+    }
+    // สร้าง query string
+    const qs = Object.entries(paramsObj).map(([k,v]) => encodeURIComponent(k)+'='+encodeURIComponent(v)).join('&');
+    const script = document.createElement('script');
+    script.src = APP_SCRIPT_URL + '?' + qs + '&callback=' + cbName;
+    script.onerror = function(){ cleanup(); reject(new Error('Network error')); };
+    document.body.appendChild(script);
+    const timer = setTimeout(()=>{ cleanup(); reject(new Error('Timeout')); }, 15000);
+  });
+}
+
+/* ====== Scanner (html5-qrcode) ====== */
+let html5QrcodeScanner = null;
+function openScanner(){
+  document.getElementById('reader').style.display = 'block';
+  if(html5QrcodeScanner) return;
+  const containerId = "reader";
+  html5QrcodeScanner = new Html5Qrcode(containerId);
+  const config = { fps: 10, qrbox: {width: 250, height:250} };
+  html5QrcodeScanner.start(
+    { facingMode: "environment" }, // mobile back camera
+    config,
+    qrCodeMessage => {
+      // เมื่ออ่านได้แล้ว ให้หยุดชั่วคราวและค้นหาหนังสือ
+      stopScanner();
+      // สมมติ qrCodeMessage เป็นรหัสหนังสือ
+      Swal.fire({title:'สแกนสำเร็จ', text:'รหัส: '+qrCodeMessage, icon:'success', timer:900, showConfirmButton:false});
+      searchBookByCode(qrCodeMessage);
+    },
+    errorMessage => {
+      // ignore หรือ log
+      // console.log('scan error', errorMessage);
+    }
+  ).catch(err => {
+    Swal.fire('ไม่สามารถเข้ากล้อง','โปรดอนุญาตกล้องหรือใช้เบราเซอร์ที่รองรับ', 'error');
+  });
+}
+function stopScanner(){
+  const reader = document.getElementById('reader');
+  reader.style.display = 'none';
+  if(html5QrcodeScanner){
+    html5QrcodeScanner.stop().then(()=>{ html5QrcodeScanner.clear(); html5QrcodeScanner = null; }).catch(()=>{ html5QrcodeScanner = null; });
+  }
+}
+
+/* ====== ดึงข้อมูลหนังสือจาก sheet (action=searchBook) ====== */
+async function searchBookByCode(code){
+  try{
+    Swal.fire({title:'ค้นหาหนังสือ', text:'กำลังดึงข้อมูล...', allowOutsideClick:false, didOpen:()=>Swal.showLoading()});
+    const res = await jsonpRequest({ action: 'searchBook', code: code });
+    Swal.close();
+    if(res && res.found){
+      // คาดว่า res.fields = {title, author, dewey, publisher, year, code}
+      document.getElementById('bookTitle').value = res.fields.title || '';
+      document.getElementById('author').value = res.fields.author || '';
+      document.getElementById('dewey').value = res.fields.dewey || '';
+      document.getElementById('publisher').value = res.fields.publisher || '';
+      document.getElementById('year').value = res.fields.year || '';
+      document.getElementById('bookCode').value = res.fields.code || code;
+      Swal.fire({icon:'success', title:'พบหนังสือ', text:res.fields.title});
+    } else {
+      Swal.fire({icon:'warning', title:'ไม่พบข้อมูล', text:'ไม่พบรหัสหนังสือนี้ในรายชื่อหนังสือ'});
+      document.getElementById('bookCode').value = code;
+    }
+  }catch(err){
+    Swal.fire('ข้อผิดพลาด','ไม่สามารถเชื่อมต่อเพื่อตรวจสอบหนังสือ: '+err.message,'error');
+  }
+}
+
+/* ====== ตรวจเลขประจำตัว (0001-9999) ====== */
+function validateStudentId(id){
+  if(!/^\d{4}$/.test(id)) return false;
+  const n = parseInt(id,10);
+  return n >= 1 && n <= 9999;
+}
+
+/* ====== ฟังก์ชันบันทึก ยืม/คืน -> sheet "ยืม-คืน" ====== */
+async function submitBorrow(){
+  const stuId = document.getElementById('stuId').value.trim();
+  if(!validateStudentId(stuId)){
+    return Swal.fire('ข้อผิดพลาด','เลขประจำตัวต้องเป็น 4 หลัก 0001-9999','error');
+  }
+  const data = {
+    dateTime: new Date().toLocaleString('th-TH'),
+    stuId,
+    stuName: document.getElementById('stuName').value.trim(),
+    bookTitle: document.getElementById('bookTitle').value.trim(),
+    author: document.getElementById('author').value.trim(),
+    dewey: document.getElementById('dewey').value.trim(),
+    publisher: document.getElementById('publisher').value.trim(),
+    year: document.getElementById('year').value.trim(),
+    bookCode: document.getElementById('bookCode').value.trim(),
+    type: document.getElementById('actionType').value
+  };
+  // Validate required
+  if(!data.stuName || !data.bookTitle || !data.bookCode){
+    return Swal.fire('ข้อมูลไม่ครบ','กรุณากรอก ชื่อนักเรียน ชื่อหนังสือ และรหัสหนังสือ','warning');
+  }
+
+  try{
+    Swal.fire({title:'กำลังบันทึก', html:'กรุณารอสักครู่...', allowOutsideClick:false, didOpen:()=>Swal.showLoading()});
+    const res = await jsonpRequest({
+      action: 'append',
+      sheet: 'ยืม-คืน',
+      payload: JSON.stringify([
+        data.dateTime, data.stuId, data.stuName, data.bookTitle, data.author, data.dewey, data.publisher, data.year, data.bookCode, data.type
+      ])
+    });
+    Swal.close();
+    if(res && res.ok){ Swal.fire('บันทึกสำเร็จ','','success'); clearBorrowForm(); }
+    else Swal.fire('ล้มเหลว','ไม่สามารถบันทึก: '+(res.error||'unknown'),'error');
+  }catch(err){
+    Swal.fire('ล้มเหลว','ข้อผิดพลาดเครือข่าย: '+err.message,'error');
+  }
+}
+function clearBorrowForm(){
+  document.getElementById('stuId').value='';
+  document.getElementById('stuName').value='';
+  document.getElementById('bookTitle').value='';
+  document.getElementById('author').value='';
+  document.getElementById('dewey').value='';
+  document.getElementById('publisher').value='';
+  document.getElementById('year').value='';
+  document.getElementById('bookCode').value='';
+}
+
+/* ====== ฟังก์ชันเพิ่มหนังสือ -> sheet "รายชื่อหนังสือ" ====== */
+async function submitNewBook(){
+  const dateAdd = new Date().toLocaleString('th-TH');
+  const title = document.getElementById('new_title').value.trim();
+  const author = document.getElementById('new_author').value.trim();
+  const dewey = document.getElementById('new_dewey').value.trim();
+  const publisher = document.getElementById('new_publisher').value.trim();
+  const year = document.getElementById('new_year').value.trim();
+  if(!title) return Swal.fire('ข้อมูลไม่ครบ','กรุณากรอกชื่อหนังสือ','warning');
+  try{
+    Swal.fire({title:'บันทึกหนังสือ', didOpen:()=>Swal.showLoading(), allowOutsideClick:false});
+    const res = await jsonpRequest({
+      action:'append',
+      sheet:'รายชื่อหนังสือ',
+      payload: JSON.stringify([dateAdd, title, author, dewey, publisher, year])
+    });
+    Swal.close();
+    if(res && res.ok){
+      Swal.fire('เพิ่มหนังสือสำเร็จ','','success');
+      document.getElementById('new_title').value=''; document.getElementById('new_author').value='';
+      document.getElementById('new_dewey').value=''; document.getElementById('new_publisher').value=''; document.getElementById('new_year').value='';
+    } else Swal.fire('ล้มเหลว','ไม่สามารถบันทึกหนังสือ','error');
+  }catch(err){ Swal.fire('ล้มเหลว','ข้อผิดพลาด: '+err.message,'error'); }
+}
+
+/* ====== ฟังก์ชัน เข้า-ออก -> sheet "เข้า-ออก" ====== */
+async function submitEntry(){
+  const stuId = document.getElementById('ent_stuId').value.trim();
+  if(!validateStudentId(stuId)){
+    return Swal.fire('ข้อผิดพลาด','เลขประจำตัวต้องเป็น 4 หลัก 0001-9999','error');
+  }
+  const name = document.getElementById('ent_stuName').value.trim();
+  const type = document.getElementById('ent_type').value;
+  const dt = new Date().toLocaleString('th-TH');
+  try{
+    Swal.fire({title:'บันทึก เข้า-ออก', didOpen:()=>Swal.showLoading(), allowOutsideClick:false});
+    const res = await jsonpRequest({
+      action:'append',
+      sheet:'เข้า-ออก',
+      payload: JSON.stringify([dt, stuId, name, type])
+    });
+    Swal.close();
+    if(res && res.ok){ Swal.fire('บันทึกสำเร็จ','','success'); document.getElementById('ent_stuId').value=''; document.getElementById('ent_stuName').value=''; }
+    else Swal.fire('ล้มเหลว','ไม่สามารถบันทึก','error');
+  }catch(err){ Swal.fire('ล้มเหลว',''+err.message,'error'); }
+}
+
+/* ====== ฟังก์ชัน ผู้ช่วย -> sheet "ผู้ช่วย" ====== */
+async function submitHelper(){
+  const name = document.getElementById('helper_name').value.trim();
+  const task = document.getElementById('helper_task').value;
+  const dt = new Date().toLocaleString('th-TH');
+  if(!name) return Swal.fire('ข้อมูลไม่ครบ','กรุณากรอกชื่อผู้ช่วย','warning');
+  try{
+    Swal.fire({title:'บันทึก ผู้ช่วย', didOpen:()=>Swal.showLoading(), allowOutsideClick:false});
+    const res = await jsonpRequest({
+      action:'append',
+      sheet:'ผู้ช่วย',
+      payload: JSON.stringify([dt, name, task])
+    });
+    Swal.close();
+    if(res && res.ok){ Swal.fire('บันทึกสำเร็จ','','success'); document.getElementById('helper_name').value=''; }
+    else Swal.fire('ล้มเหลว','ไม่สามารถบันทึก','error');
+  }catch(err){ Swal.fire('ล้มเหลว',''+err.message,'error'); }
+}
+
+</script>
+</body>
+</html>
